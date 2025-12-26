@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="he">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RTL Chords Sheet (Tab4U-style)</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Noto Sans Hebrew", sans-serif;
+      padding: 16px;
+      max-width: 980px;
+      margin-inline: auto;
+    }
+    h1 { margin: 0 0 10px 0; font-size: 18px; }
+    .row { display: grid; gap: 12px; grid-template-columns: 1fr; }
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(127,127,127,.35);
+      direction: rtl;
+      unicode-bidi: plaintext;
+      box-sizing: border-box;
+    }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    button {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(127,127,127,.35);
+      background: rgba(127,127,127,.12);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: rgba(127,127,127,.18); }
+    .hint {
+      opacity: .8;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    /* Output styling */
+    #output {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(127,127,127,.35);
+      background: rgba(127,127,127,.06);
+    }
+
+    .line {
+      position: relative;
+      direction: rtl;
+      unicode-bidi: plaintext;
+      margin: 10px 0 16px 0;
+      /* reserve space above for chords */
+      padding-top: 18px;
+    }
+    .lyrics {
+      margin: 0;
+      white-space: pre;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+    .chord {
+      position: absolute;
+      top: 0;
+      /* IMPORTANT: use "right" so 0ch is the rightmost column in RTL */
+      transform: translateX(0);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-weight: 800;
+      font-size: 14px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      padding: 0 2px;
+      border-radius: 6px;
+      background: rgba(127,127,127,.12);
+      border: 1px solid rgba(127,127,127,.18);
+    }
+
+    .toolbar-note {
+      margin-top: 8px;
+      opacity: .75;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <h1>עורך שירים בעברית עם אקורדים מעל המילים (כמו Tab4U)</h1>
+
+  <div class="row">
+    <div class="controls">
+      <button id="renderBtn">רנדר / הצג</button>
+      <button id="copyBtn">העתק תוצאה (טקסט בלבד)</button>
+      <span class="hint">אקורדים מסמנים ככה: <b>[G]</b> <b>[Am]</b> <b>[D/F#]</b> וכו׳. כותבים עברית רגיל.</span>
+    </div>
+
+    <textarea id="input" spellcheck="false" placeholder="[G]הלילה יורד על העיר ואני עוד [Em]שר
+[C]וזה ממש עובד [D]כמו Tab4U"></textarea>
+
+    <div id="output"></div>
+    <div class="toolbar-note">טיפ: כדי שהיישור יהיה מושלם, מומלץ להשאיר את הפונט מונוספייס (כמו שמוגדר כאן).</div>
+  </div>
+
+  <script>
+    const inputEl = document.getElementById('input');
+    const outputEl = document.getElementById('output');
+    const renderBtn = document.getElementById('renderBtn');
+    const copyBtn = document.getElementById('copyBtn');
+
+    // Parse a single line: supports chords like [G], [Am], [D/F#], etc.
+    // We remove chord tokens from lyrics but keep their position (character index in the cleaned lyrics).
+    function parseLine(raw) {
+      const chords = []; // { pos: number, text: string }
+      let lyrics = "";
+      let i = 0;
+
+      while (i < raw.length) {
+        const ch = raw[i];
+        if (ch === '[') {
+          const close = raw.indexOf(']', i + 1);
+          if (close !== -1) {
+            const chordText = raw.slice(i + 1, close).trim();
+            if (chordText.length > 0) {
+              chords.push({ pos: lyrics.length, text: chordText });
+            }
+            i = close + 1;
+            continue;
+          }
+        }
+        lyrics += ch;
+        i++;
+      }
+
+      return { lyrics, chords };
+    }
+
+    function render() {
+      outputEl.innerHTML = "";
+      const lines = inputEl.value.replace(/\r\n/g, "\n").split("\n");
+
+      lines.forEach((rawLine) => {
+        // keep empty lines
+        if (rawLine.trim() === "") {
+          const spacer = document.createElement("div");
+          spacer.style.height = "10px";
+          outputEl.appendChild(spacer);
+          return;
+        }
+
+        const { lyrics, chords } = parseLine(rawLine);
+
+        const lineDiv = document.createElement("div");
+        lineDiv.className = "line";
+
+        const pre = document.createElement("pre");
+        pre.className = "lyrics";
+        pre.textContent = lyrics;
+        lineDiv.appendChild(pre);
+
+        // Place chord spans above, using ch units.
+        // In RTL, right: 0ch is aligned to the right edge (first character visually).
+        chords.forEach((c) => {
+          const span = document.createElement("span");
+          span.className = "chord";
+          span.textContent = c.text;
+
+          // 1ch roughly equals the width of "0" in the font; with monospace it's consistent.
+          span.style.right = `${c.pos}ch`;
+          lineDiv.appendChild(span);
+        });
+
+        outputEl.appendChild(lineDiv);
+      });
+    }
+
+    // Copy text-only version (ChordPro-ish): chords inline like [G]word
+    function copyTextOnly() {
+      const txt = inputEl.value;
+      navigator.clipboard.writeText(txt).then(() => {
+        copyBtn.textContent = "הועתק!";
+        setTimeout(() => (copyBtn.textContent = "העתק תוצאה (טקסט בלבד)"), 900);
+      }).catch(() => {
+        alert("לא הצלחתי להעתיק. נסה לבחור ידנית ולהעתיק.");
+      });
+    }
+
+    renderBtn.addEventListener('click', render);
+    copyBtn.addEventListener('click', copyTextOnly);
+
+    // auto-render on load
+    render();
+  </script>
+</body>
+</html>
